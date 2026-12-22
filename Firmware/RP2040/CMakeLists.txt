@@ -80,6 +80,8 @@ set(SOURCES_BOARD
     ${SRC}/USBDevice/DeviceDriver/Switch/Switch.cpp
     ${SRC}/USBDevice/DeviceDriver/Switch/SwitchImu.cpp
     ${SRC}/USBDevice/DeviceDriver/Switch/HdRumble.cpp
+    ${SRC}/USBDevice/DeviceDriver/Switch2/Switch2.cpp
+    ${SRC}/USBDevice/DeviceDriver/Switch2/Aes128.cpp
     ${SRC}/USBDevice/DeviceDriver/WiiU/WiiU.cpp
     ${SRC}/USBDevice/DeviceDriver/Wii/Wii.cpp
     ${SRC}/USBDevice/DeviceDriver/PS1PS2/PS1PS2.cpp
@@ -251,11 +253,11 @@ else()
 endif()
 
 # Optional: default or lock USB output mode.
-# OGXM_FIXED_DRIVER = one of: XINPUT, DINPUT, XBOXOG, XBOXOG_SB, XBOXOG_XR, SWITCH, WIIU, WII, PS3, PSCLASSIC, WEBAPP, PS1PS2, GAMECUBE, DREAMCAST, N64, PS4, STEAM.
+# OGXM_FIXED_DRIVER = one of: XINPUT, DINPUT, XBOXOG, XBOXOG_SB, XBOXOG_XR, SWITCH, WIIU, WII, PS3, PSCLASSIC, WEBAPP, PS1PS2, GAMECUBE, DREAMCAST, N64, PS4, STEAM, SWITCH2.
 #   Empty = use first valid driver as default, combos enabled.
 #   Set = use that mode as default (first boot / NVS init). If OGXM_FIXED_DRIVER_ALLOW_COMBOS=OFF (default):
 #     combos disabled, mode locked. If OGXM_FIXED_DRIVER_ALLOW_COMBOS=ON: default is this mode, combos still work.
-set(OGXM_FIXED_DRIVER "" CACHE STRING "Default/lock output mode. One of: XINPUT, DINPUT, XBOXOG, XBOXOG_SB, XBOXOG_XR, SWITCH, WIIU, WII, PS3, PSCLASSIC, WEBAPP, PS1PS2, GAMECUBE, DREAMCAST, N64, PS4, STEAM. Empty = combos enabled.")
+set(OGXM_FIXED_DRIVER "" CACHE STRING "Default/lock output mode. One of: XINPUT, DINPUT, XBOXOG, XBOXOG_SB, XBOXOG_XR, SWITCH, WIIU, WII, PS3, PSCLASSIC, WEBAPP, PS1PS2, GAMECUBE, DREAMCAST, N64, PS4, STEAM, SWITCH2. Empty = combos enabled.")
 set(OGXM_FIXED_DRIVER_ALLOW_COMBOS OFF CACHE BOOL "If OGXM_FIXED_DRIVER is set: ON = use it as default but allow combos to change mode; OFF = lock to that mode, combos disabled.")
 if(OGXM_FIXED_DRIVER)
     add_compile_definitions(CONFIG_OGXM_FIXED_DRIVER=1)
@@ -295,6 +297,8 @@ if(OGXM_FIXED_DRIVER)
         add_compile_definitions(OGXM_FIXED_DRIVER_TYPE=15)
     elseif(OGXM_FIXED_DRIVER STREQUAL "STEAM")
         add_compile_definitions(OGXM_FIXED_DRIVER_TYPE=16)
+    elseif(OGXM_FIXED_DRIVER STREQUAL "SWITCH2")
+        add_compile_definitions(OGXM_FIXED_DRIVER_TYPE=17)
     elseif(OGXM_FIXED_DRIVER STREQUAL "WEBAPP")
         add_compile_definitions(OGXM_FIXED_DRIVER_TYPE=100)
     else()

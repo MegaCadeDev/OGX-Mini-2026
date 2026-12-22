@@ -4,6 +4,7 @@
 #include "USBDevice/DeviceDriver/PSClassic/PSClassic.h"
 #include "USBDevice/DeviceDriver/XInput/XInput.h"   
 #include "USBDevice/DeviceDriver/Switch/Switch.h"
+#include "USBDevice/DeviceDriver/Switch2/Switch2.h"
 #include "USBDevice/DeviceDriver/WiiU/WiiU.h"
 #include "USBDevice/DeviceDriver/Wii/Wii.h"
 #include "USBDevice/DeviceDriver/DInput/DInput.h"
@@ -65,6 +66,10 @@ void DeviceManager::initialize_driver(  DeviceDriverType driver_type,
         case DeviceDriverType::SWITCH:
             printf("SWITCH Loaded\n"); 
             device_driver_ = std::make_unique<SwitchDevice>();
+            break;
+        case DeviceDriverType::SWITCH2:
+            printf("SWITCH2 Loaded\n");
+            device_driver_ = std::make_unique<Switch2Device>();
             break;
         case DeviceDriverType::WIIU:
             printf("WIIU Loaded\n"); 

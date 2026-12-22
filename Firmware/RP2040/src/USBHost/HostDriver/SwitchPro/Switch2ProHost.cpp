@@ -162,12 +162,18 @@ void Switch2ProHost::process_report(Gamepad& gamepad, uint8_t address, uint8_t i
     if (bm & SwitchPro::Buttons1::HOME)
         gp_in.buttons |= gamepad.MAP_BUTTON_LB;
 
-    // "Left" byte: Home on classic d-pad-up bit; Capture shares classic d-pad-down (left unmapped).
-    //
-    // Reference only — GL / GR / Chat (intentionally unmapped), all in bl: GL bit 3 (00 00 08);
-    // GR bit 2 (00 00 04); Chat bit 4 (00 00 10); released 00 00 00.
+    // "Left" byte: Home bit 0, Capture bit 1, GR bit 2, GL bit 3, C (Chat) bit 4.
+    // C / GL / GR have no profile slot: they set the Switch 2 only bits directly (other output modes ignore them).
     if (bl & SwitchPro::Buttons2::DPAD_UP)
         gp_in.buttons |= gamepad.MAP_BUTTON_SYS;
+    if (bl & (1U << 1))
+        gp_in.buttons |= gamepad.MAP_BUTTON_MISC;
+    if (bl & (1U << 2))
+        gp_in.buttons |= Gamepad::BUTTON_GR;
+    if (bl & (1U << 3))
+        gp_in.buttons |= Gamepad::BUTTON_GL;
+    if (bl & (1U << 4))
+        gp_in.buttons |= Gamepad::BUTTON_C;
 
     gp_in.trigger_l = zl_on ? Range::MAX<uint8_t> : Range::MIN<uint8_t>;
     gp_in.trigger_r = zr_on ? Range::MAX<uint8_t> : Range::MIN<uint8_t>;

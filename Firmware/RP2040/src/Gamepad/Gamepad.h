@@ -47,6 +47,10 @@ public:
     static constexpr uint16_t BUTTON_RB    = 0x0200;
     static constexpr uint16_t BUTTON_SYS   = 0x0400;
     static constexpr uint16_t BUTTON_MISC  = 0x0800;
+    /* Switch 2 Pro only buttons; other output modes ignore them. Usable as profile remap targets. */
+    static constexpr uint16_t BUTTON_C     = 0x1000;
+    static constexpr uint16_t BUTTON_GL    = 0x2000;
+    static constexpr uint16_t BUTTON_GR    = 0x4000;
 
     static constexpr uint8_t ANALOG_OFF_UP    = 0;
     static constexpr uint8_t ANALOG_OFF_DOWN  = 1;

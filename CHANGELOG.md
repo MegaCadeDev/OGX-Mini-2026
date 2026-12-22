@@ -3,6 +3,18 @@
 Features and fixes added in this fork. For the latest firmware improvements (PS3, XInput, latency, **SteamOS / Bazzite (STEAM mode — DualSense emulation + touchpad mouse)**, **Pico W Bluetooth / DS4 Classic BT**, **Xbox Series BLE disconnect reboot**, **Switch 2 Pro + Joy-Con 2 BLE**, **Steam Controller 2026 (Triton) BLE**, **DualShock 3 USB→BT auto-pair (`0xF5`)**, **Waveshare RP2350-USB-A wired host fixes (Switch Pro, PS3, Xbox 360 receiver, Razer Atrox XBO)**, **PS3 / PS4 motion passthrough**, etc.), see [Firmware/RP2040/docs/IMPROVEMENTS.md](Firmware/RP2040/docs/IMPROVEMENTS.md).
 
 ---
+### Switch 2 Pro Controller output mode (SWITCH2)
+
+- New output mode **SWITCH2**: the adapter enumerates as a **Switch 2 Pro Controller** (`057E:2069`) and answers the console's vendor bulk command channel (init, flash reads, pairing, features). Ported from [GP2040-CE](https://github.com/OpenStickCommunity/GP2040-CE) `Switch2ProDriver` (MIT). Pairing identity (BT address, device key, serial) is derived from the Pico unique board ID, so it is stable across reboots.
+- **Combo:** hold **Start + RB + D-pad Down** to select it (single-controller builds).
+- **C button** (plus **GL / GR**): new gamepad bits `BUTTON_C` `0x1000`, `BUTTON_GL` `0x2000`, `BUTTON_GR` `0x4000`. Any button can be remapped to C in a profile (value `0x1000`), or press **Back + R3** in SWITCH2 mode.
+- **Wired Switch 2 Pro input** now passes through **Capture**, **C**, **GL** and **GR**.
+- **Tested** on a Switch 2 with a Pico W: console accepts it, buttons/sticks work, C works from **Create + R3** and from a **touchpad → C** remap on a DualSense (Bluetooth).
+- **WebApp:** mode **Switch 2 Pro** (value 17) and remap targets **C / GL / GR (Switch 2)** — companion PR in OGX-Mini-2026-WebApp.
+- Not yet: rumble and motion in SWITCH2 mode; C / GL / GR from a Switch 2 Pro over Bluetooth (Bluepad32 parser).
+- **Files:** `USBDevice/DeviceDriver/Switch2/*`, `Descriptors/Switch2Pro.h`, `Gamepad.h`, `DeviceDriverTypes.h`, `DeviceManager.cpp`, `UserSettings.cpp`, `Switch2ProHost.cpp`, `CMakeLists.txt`.
+
+---
 ### Xbox 360 multi-adapter support
 
 - Added per-device Xbox 360 USB/XSM3 identity generation using the Pico unique board ID.
