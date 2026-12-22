@@ -25,6 +25,7 @@ std::ostream& operator<<(std::ostream& os, DeviceDriverType type) {
         case DeviceDriverType::DINPUT:        os << "DINPUT"; break;
         case DeviceDriverType::PSCLASSIC:     os << "PSCLASSIC"; break;
         case DeviceDriverType::SWITCH:        os << "SWITCH"; break;
+        case DeviceDriverType::SWITCH2:       os << "SWITCH2"; break;
         case DeviceDriverType::WIIU:          os << "WIIU"; break;
         case DeviceDriverType::WII:           os << "WII"; break;
         case DeviceDriverType::PS1PS2:        os << "PS1PS2"; break;

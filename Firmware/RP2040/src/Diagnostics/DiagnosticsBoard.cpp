@@ -43,6 +43,7 @@ const char* driver_name(DeviceDriverType type)
         case DeviceDriverType::DINPUT:    return "DINPUT";
         case DeviceDriverType::PSCLASSIC: return "PSCLASSIC";
         case DeviceDriverType::SWITCH:    return "SWITCH";
+        case DeviceDriverType::SWITCH2:   return "SWITCH2";
         case DeviceDriverType::WIIU:      return "WIIU";
         case DeviceDriverType::WII:       return "WII";
         case DeviceDriverType::PS1PS2:    return "PS1PS2";

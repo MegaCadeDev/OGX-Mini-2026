@@ -184,6 +184,16 @@ static void schedule_disconnect_combo(int idx)
 
 static constexpr uint32_t FEEDBACK_TIME_MS = 250;
 static_assert(FEEDBACK_TIME_MS == switch_rumble::kFeedbackPeriodMs, "keep Bluepad32/RumbleTiming.h in sync");
+static uint32_t feedback_period_ms()
+{
+    return switch_rumble::fast_feedback.load(std::memory_order_relaxed)
+        ? switch_rumble::kFastFeedbackPeriodMs : FEEDBACK_TIME_MS;
+}
+static uint16_t feedback_rumble_ms()
+{
+    return static_cast<uint16_t>(switch_rumble::fast_feedback.load(std::memory_order_relaxed)
+        ? switch_rumble::kFastFeedbackPeriodMs + switch_rumble::kFastSlackMs : FEEDBACK_TIME_MS);
+}
 static constexpr uint32_t LED_CHECK_TIME_MS = 500;
 static constexpr uint32_t LED_FAST_BLINK_MS = 250;   // full search for new controllers
 static constexpr uint32_t LED_SLOW_BLINK_MS = 1000;  // reduced search
@@ -501,12 +511,12 @@ static void send_feedback_cb(btstack_timer_source *ts)
                 ;
             else if (!bp32_is_joycon_pair_secondary(bp_device))
             {
-                set_rumble(bp_device, static_cast<uint16_t>(FEEDBACK_TIME_MS), gp_out.rumble_l, gp_out.rumble_r);
+                set_rumble(bp_device, feedback_rumble_ms(), gp_out.rumble_l, gp_out.rumble_r);
                 const int partner = bp32_get_pair_partner_idx(bp_device);
                 if (partner >= 0 && partner < CONFIG_BLUEPAD32_MAX_DEVICES) {
                     uni_hid_device_t* pd = uni_hid_device_get_instance_for_idx(partner);
                     if (pd)
-                        set_rumble(pd, static_cast<uint16_t>(FEEDBACK_TIME_MS), gp_out.rumble_l, gp_out.rumble_r);
+                        set_rumble(pd, feedback_rumble_ms(), gp_out.rumble_l, gp_out.rumble_r);
                 }
             }
         }
@@ -518,7 +528,7 @@ static void send_feedback_cb(btstack_timer_source *ts)
     apply_scan_policy(-1);  // the slot-open time, and a Joy-Con pair completed after device_ready
     if (feedback_timer_set_)
 	{
-        btstack_run_loop_set_timer(ts, FEEDBACK_TIME_MS);
+        btstack_run_loop_set_timer(ts, feedback_period_ms());
         btstack_run_loop_add_timer(ts);
 	}
 }
@@ -1234,7 +1244,7 @@ static uni_error_t device_ready_cb(uni_hid_device_t* device) {
         feedback_timer_set_ = true;
         feedback_timer_.process = send_feedback_cb;
         feedback_timer_.context = nullptr;
-        btstack_run_loop_set_timer(&feedback_timer_, FEEDBACK_TIME_MS);
+        btstack_run_loop_set_timer(&feedback_timer_, feedback_period_ms());
         btstack_run_loop_add_timer(&feedback_timer_);
     }
 
@@ -1365,9 +1375,11 @@ static void controller_data_cb(uni_hid_device_t* device, uni_controller_t* contr
         if (uni_gp->misc_buttons & MISC_BUTTON_START)   gp_in.buttons |= gamepad->MAP_BUTTON_START;
         if (uni_gp->misc_buttons & MISC_BUTTON_SYSTEM)  gp_in.buttons |= gamepad->MAP_BUTTON_SYS;
         /* Capture (Switch pads) is the Misc button; the DS4 / DualSense touchpad press is added
-         * below. (On a DualSense, MISC_BUTTON_CAPTURE is the mute button: left out.) */
-        if ((uni_gp->misc_buttons & MISC_BUTTON_CAPTURE) && device->controller_type != CONTROLLER_TYPE_PS5Controller)
-            gp_in.buttons |= gamepad->MAP_BUTTON_MISC;
+         * below. On a DualSense, MISC_BUTTON_CAPTURE is the mic (mute) button: it becomes C
+         * (Switch 2 GameChat), which only the SWITCH2 output uses. */
+        if (uni_gp->misc_buttons & MISC_BUTTON_CAPTURE)
+            gp_in.buttons |= device->controller_type == CONTROLLER_TYPE_PS5Controller
+                ? Gamepad::BUTTON_C : gamepad->MAP_BUTTON_MISC;
     }
     else {
         if (uni_gp->buttons & BUTTON_A) gp_in.buttons |= gamepad->MAP_BUTTON_A;
@@ -1382,9 +1394,11 @@ static void controller_data_cb(uni_hid_device_t* device, uni_controller_t* contr
         if (uni_gp->misc_buttons & MISC_BUTTON_START)   gp_in.buttons |= gamepad->MAP_BUTTON_START;
         if (uni_gp->misc_buttons & MISC_BUTTON_SYSTEM)  gp_in.buttons |= gamepad->MAP_BUTTON_SYS; 
         /* Capture (Switch pads) is the Misc button; the DS4 / DualSense touchpad press is added
-         * below. (On a DualSense, MISC_BUTTON_CAPTURE is the mute button: left out.) */
-        if ((uni_gp->misc_buttons & MISC_BUTTON_CAPTURE) && device->controller_type != CONTROLLER_TYPE_PS5Controller)
-            gp_in.buttons |= gamepad->MAP_BUTTON_MISC;
+         * below. On a DualSense, MISC_BUTTON_CAPTURE is the mic (mute) button: it becomes C
+         * (Switch 2 GameChat), which only the SWITCH2 output uses. */
+        if (uni_gp->misc_buttons & MISC_BUTTON_CAPTURE)
+            gp_in.buttons |= device->controller_type == CONTROLLER_TYPE_PS5Controller
+                ? Gamepad::BUTTON_C : gamepad->MAP_BUTTON_MISC;
     }
 
     // Check for disconnect combo: Start+Select for most controllers, L3+R3 for OUYA (no Start/Select)

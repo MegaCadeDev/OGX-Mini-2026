@@ -22,6 +22,7 @@ enum class DeviceDriverType : uint8_t
     N64,       // N64 controller over GPIO (single wire; no USB device; output to N64 console)
     PS4,       // DualShock 4 USB HID (CUH-ZCT1x-class descriptor)
     STEAM,     // SteamOS/Bazzite: DualSense USB gamepad + HID mouse (touchpad passthrough)
+    SWITCH2,   // Switch 2 Pro Controller (057E:2069) USB: HID + vendor bulk command channel
     WEBAPP = 100,
     UART_BRIDGE
 };

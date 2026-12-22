@@ -4,6 +4,8 @@
 #include "USBDevice/DeviceDriver/PSClassic/PSClassic.h"
 #include "USBDevice/DeviceDriver/XInput/XInput.h"   
 #include "USBDevice/DeviceDriver/Switch/Switch.h"
+#include "USBDevice/DeviceDriver/Switch2/Switch2.h"
+#include "Bluepad32/RumbleTiming.h"
 #include "USBDevice/DeviceDriver/WiiU/WiiU.h"
 #include "USBDevice/DeviceDriver/Wii/Wii.h"
 #include "USBDevice/DeviceDriver/DInput/DInput.h"
@@ -32,6 +34,7 @@ void DeviceManager::initialize_driver(  DeviceDriverType driver_type,
     bool has_analog = false;
     current_driver_type_ = driver_type;
     SteamActive::set(driver_type == DeviceDriverType::STEAM);
+    switch_rumble::fast_feedback.store(driver_type == DeviceDriverType::SWITCH2, std::memory_order_relaxed);
     MotionOutputActive::set(driver_type == DeviceDriverType::PS3 ||
                             driver_type == DeviceDriverType::PS4);
 
@@ -65,6 +68,10 @@ void DeviceManager::initialize_driver(  DeviceDriverType driver_type,
         case DeviceDriverType::SWITCH:
             printf("SWITCH Loaded\n"); 
             device_driver_ = std::make_unique<SwitchDevice>();
+            break;
+        case DeviceDriverType::SWITCH2:
+            printf("SWITCH2 Loaded\n");
+            device_driver_ = std::make_unique<Switch2Device>();
             break;
         case DeviceDriverType::WIIU:
             printf("WIIU Loaded\n"); 
