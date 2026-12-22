@@ -11,7 +11,10 @@ Features and fixes added in this fork. For the latest firmware improvements (PS3
 - **Wired Switch 2 Pro input** now passes through **Capture**, **C**, **GL** and **GR**.
 - **Tested** on a Switch 2 with a Pico W: console accepts it, buttons/sticks work, C works from **Create + R3** and from a **touchpad → C** remap on a DualSense (Bluetooth).
 - **WebApp:** mode **Switch 2 Pro** (value 17) and remap targets **C / GL / GR (Switch 2)** — companion PR in OGX-Mini-2026-WebApp.
-- Not yet: rumble and motion in SWITCH2 mode; C / GL / GR from a Switch 2 Pro over Bluetooth (Bluepad32 parser).
+- **Rumble:** console HD rumble (output report `0x02`) is decoded and forwarded to the connected pad's motors. Linear, capped at `MAX_MOTOR` 72/255 so a DualSense feels close to a real Pro 2; the motor follows the last sample of each block, so short taps stay short. In SWITCH2 mode only, the Bluetooth feedback loop runs every **50 ms** (others keep 250 ms) so taps start sooner and stop after ~80 ms. **Files:** `Switch2Rumble.*`, `RumbleTiming.h`, `Bluepad32.cpp`, `DeviceManager.cpp`.
+- **Motion:** DualSense / DS4 / Switch Pro gyro and accel go out in report `0x09` as the Pro 2's packed format (type 30: orientation quaternion + accel). The adapter integrates the source gyro into the quaternion. The bytes match a capture of a real Pro 2 after the console's feature enable (`0C/04` mask `0x2F`): `0x0C` after the sample counter, a temperature-like byte, ~960 ticks/s, delta = ticks since the last sent report. If a host selects report `0x05` (command `03/0A`, as SDL / Steam do) the adapter switches to it, with raw int16 accel/gyro. Self-checks decode the output with SDL's decoder. **Files:** `Switch2Imu.*`, `Switch2.cpp`.
+- **Tested** on a Switch 2 with a DualSense over Bluetooth: motion works, and rumble was tuned against a real Pro 2 in Smash Bros.
+- Not yet: C / GL / GR from a Switch 2 Pro over Bluetooth (Bluepad32 parser).
 - **Files:** `USBDevice/DeviceDriver/Switch2/*`, `Descriptors/Switch2Pro.h`, `Gamepad.h`, `DeviceDriverTypes.h`, `DeviceManager.cpp`, `UserSettings.cpp`, `Switch2ProHost.cpp`, `CMakeLists.txt`.
 
 ---

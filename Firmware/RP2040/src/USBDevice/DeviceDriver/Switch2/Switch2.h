@@ -5,6 +5,7 @@
 #include <array>
 
 #include "USBDevice/DeviceDriver/DeviceDriver.h"
+#include "USBDevice/DeviceDriver/Switch2/Switch2Imu.h"
 #include "Descriptors/Switch2Pro.h"
 
 /**
@@ -13,7 +14,10 @@
  * bulk channel (interface 1); input goes out as HID report 0x09 on interface 0.
  *
  * C button: Gamepad::BUTTON_C from any profile remap, or Back + R3 (both consumed).
- * Not implemented yet: rumble (HID out 0x02) and motion (see Switch/HdRumble and SwitchImu).
+ * Rumble: HID output report 0x02 is decoded (Switch2Rumble) into PadOut rumble_l / rumble_r.
+ * Motion: any source switch_imu supports (DualSense, DS4, Switch Pro). Raw accel/gyro in report
+ * 0x05 when the console selects it (command 03/0A), else a quaternion in report 0x09
+ * (Switch2Imu). Reports are then sent every USB frame instead of on change.
  */
 class Switch2Device : public DeviceDriver
 {
@@ -37,6 +41,14 @@ private:
     std::array<uint8_t, 12> last_sent_{};
     uint32_t last_sent_ms_ = 0;
     uint8_t counter_ = 0;
+    uint8_t last_report_id_ = 0;
+    switch2_imu::Encoder imu_;
+
+    // Latest rumble from the console (set_report_cb), applied to the pad in process().
+    uint8_t rumble_l_ = 0;
+    uint8_t rumble_r_ = 0;
+    bool rumble_dirty_ = false;
+    uint32_t last_rumble_ms_ = 0;
 };
 
 #endif // _SWITCH2_DEVICE_H_

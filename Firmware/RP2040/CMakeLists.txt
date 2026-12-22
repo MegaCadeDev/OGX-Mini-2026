@@ -82,6 +82,8 @@ set(SOURCES_BOARD
     ${SRC}/USBDevice/DeviceDriver/Switch/HdRumble.cpp
     ${SRC}/USBDevice/DeviceDriver/Switch2/Switch2.cpp
     ${SRC}/USBDevice/DeviceDriver/Switch2/Aes128.cpp
+    ${SRC}/USBDevice/DeviceDriver/Switch2/Switch2Rumble.cpp
+    ${SRC}/USBDevice/DeviceDriver/Switch2/Switch2Imu.cpp
     ${SRC}/USBDevice/DeviceDriver/WiiU/WiiU.cpp
     ${SRC}/USBDevice/DeviceDriver/Wii/Wii.cpp
     ${SRC}/USBDevice/DeviceDriver/PS1PS2/PS1PS2.cpp

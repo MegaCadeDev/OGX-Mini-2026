@@ -12,6 +12,9 @@
 #include "Board/ogxm_log.h"
 #include "USBDevice/DeviceDriver/Switch2/Switch2.h"
 #include "USBDevice/DeviceDriver/Switch2/Aes128.h"
+#include "USBDevice/DeviceDriver/Switch2/Switch2Rumble.h"
+#include "USBDevice/DeviceDriver/Switch2/Switch2Imu.h"
+#include "USBDevice/DeviceDriver/Switch/SwitchImu.h"
 
 namespace
 {
@@ -28,6 +31,10 @@ namespace
 	constexpr uint8_t VENDOR_REQ_SET_MAX_LEN  = 0x04;
 
 	constexpr uint32_t KEEPALIVE_MS = 50;
+	/* The console streams rumble every few ms while active; stop the motors if it goes quiet
+	 * (unplug, suspend) so the pad never keeps vibrating. */
+	constexpr uint32_t RUMBLE_TIMEOUT_MS = 100;
+	constexpr uint8_t RUMBLE_REPORT_ID = 0x02;
 
 	enum Cmd : uint8_t
 	{
@@ -49,12 +56,17 @@ namespace
 		CMD_UNKNOWN18    = 0x18,
 	};
 
+	constexpr uint8_t UNIFIED_REPORT_ID = 0x05;
+
 	// Bulk command channel state. File-scope because TinyUSB class driver callbacks are plain functions.
 	uint8_t cmd_request[CMD_BUFFER_LEN];
 	uint8_t cmd_reply[CMD_REPLY_MAX];
 	uint16_t cmd_reply_len = 0;
 	bool cmd_reply_pending = false;
 	volatile bool reports_enabled = true;
+	// Input report the host picked with command 03/0A: 0x09 (default) or 0x05, the "unified"
+	// report that carries raw motion.
+	volatile uint8_t selected_report = Switch2Pro::INPUT_REPORT_ID;
 	uint8_t player_led_mask = 0;
 	uint8_t bt_long_term_key[16];
 	uint8_t host_address[6];
@@ -72,6 +84,7 @@ namespace
 		cmd_reply_len = 0;
 		cmd_reply_pending = false;
 		reports_enabled = true;
+		selected_report = Switch2Pro::INPUT_REPORT_ID;
 		player_led_mask = 0;
 	}
 
@@ -211,6 +224,10 @@ namespace
 						host_address[i] = req[15 - i];
 					const uint8_t payload[] = { 0x01, 0x00, 0x00, 0x00 };
 					set_reply(command, sub, payload, sizeof(payload));
+				} else if (sub == 0x0A) {
+					if (req[8] == UNIFIED_REPORT_ID || req[8] == Switch2Pro::INPUT_REPORT_ID)
+						selected_report = req[8];
+					set_reply(command, sub, nullptr, 0);
 				} else if (sub == 0x0F) {
 					const uint8_t payload[] = { 0x05, 0x00, 0x00, 0x00 };
 					set_reply(command, sub, payload, sizeof(payload));
@@ -510,6 +527,21 @@ void Switch2Device::process(const uint8_t idx, Gamepad& gamepad)
 {
 	(void)idx;
 	const uint32_t now = to_ms_since_boot(get_absolute_time());
+
+	if ((rumble_l_ || rumble_r_) && (now - last_rumble_ms_) >= RUMBLE_TIMEOUT_MS)
+	{
+		rumble_l_ = rumble_r_ = 0;
+		rumble_dirty_ = true;
+	}
+	if (rumble_dirty_)
+	{
+		Gamepad::PadOut gp_out;
+		gp_out.rumble_l = rumble_l_;
+		gp_out.rumble_r = rumble_r_;
+		gamepad.set_pad_out(gp_out);
+		rumble_dirty_ = false;
+	}
+
 	Gamepad::PadIn gp_in = gamepad.get_pad_in();
 
 	uint16_t buttons = gp_in.buttons;
@@ -556,24 +588,93 @@ void Switch2Device::process(const uint8_t idx, Gamepad& gamepad)
 	if (buttons & Gamepad::BUTTON_GL)   b2 |= Btn2::GL;
 	if (buttons & Gamepad::BUTTON_GR)   b2 |= Btn2::GR;
 
-	report_[1] = 0x23;
-	report_[2] = b0;
-	report_[3] = b1;
-	report_[4] = b2;
-	pack_stick(&report_[5], gp_in.joystick_lx, gp_in.joystick_ly);
-	pack_stick(&report_[8], gp_in.joystick_rx, gp_in.joystick_ry);
-	report_[11] = 0x38;
+	switch_imu::Sample imu{};
+	const bool has_motion = switch_imu::to_switch_sample(gp_in, imu);
+	const bool unified = selected_report == UNIFIED_REPORT_ID;
+	uint8_t report_id = Switch2Pro::INPUT_REPORT_ID;
 
-	const bool changed = std::memcmp(&report_[2], last_sent_.data(), last_sent_.size()) != 0;
-	if (!changed && (now - last_sent_ms_) < KEEPALIVE_MS)
+	if (unified)
+	{
+		// Report 0x05 button layout (SDL HandleSwitchProUnifiedState), without the ID byte.
+		report_id = UNIFIED_REPORT_ID;
+		report_.fill(0);
+		uint8_t u0 = 0, u1 = 0, u2 = 0, u3 = 0;
+		if (b0 & Btn0::Y)      u0 |= 0x01;
+		if (b0 & Btn0::X)      u0 |= 0x02;
+		if (b0 & Btn0::B)      u0 |= 0x04;
+		if (b0 & Btn0::A)      u0 |= 0x08;
+		if (b0 & Btn0::R)      u0 |= 0x40;
+		if (b0 & Btn0::ZR)     u0 |= 0x80;
+		if (b1 & Btn1::MINUS)  u1 |= 0x01;
+		if (b0 & Btn0::PLUS)   u1 |= 0x02;
+		if (b0 & Btn0::RSTICK) u1 |= 0x04;
+		if (b1 & Btn1::LSTICK) u1 |= 0x08;
+		if (b2 & Btn2::HOME)   u1 |= 0x10;
+		if (b2 & Btn2::CAPTURE) u1 |= 0x20;
+		if (b2 & Btn2::C)      u1 |= 0x40;
+		if (b1 & Btn1::DOWN)   u2 |= 0x01;
+		if (b1 & Btn1::UP)     u2 |= 0x02;
+		if (b1 & Btn1::RIGHT)  u2 |= 0x04;
+		if (b1 & Btn1::LEFT)   u2 |= 0x08;
+		if (b1 & Btn1::L)      u2 |= 0x40;
+		if (b1 & Btn1::ZL)     u2 |= 0x80;
+		if (b2 & Btn2::GR)     u3 |= 0x01;
+		if (b2 & Btn2::GL)     u3 |= 0x02;
+		report_[4] = u0;
+		report_[5] = u1;
+		report_[6] = u2;
+		report_[7] = u3;
+		pack_stick(&report_[10], gp_in.joystick_lx, gp_in.joystick_ly);
+		pack_stick(&report_[13], gp_in.joystick_rx, gp_in.joystick_ry);
+		report_[0x1F] = 0xD8;  // battery 3800 mV, u16 LE
+		report_[0x20] = 0x0E;
+		if (has_motion)
+			switch2_imu::write_unified(report_.data(), time_us_32(), imu.accel, imu.gyro);
+	}
+	else
+	{
+		if (last_report_id_ == UNIFIED_REPORT_ID)
+			report_.fill(0);
+		report_[1] = 0x23;
+		report_[2] = b0;
+		report_[3] = b1;
+		report_[4] = b2;
+		pack_stick(&report_[5], gp_in.joystick_lx, gp_in.joystick_ly);
+		pack_stick(&report_[8], gp_in.joystick_rx, gp_in.joystick_ry);
+		report_[11] = 0x38;
+		if (!has_motion)
+			imu_.clear(report_.data());
+	}
+
+	// With motion the console needs a steady sample stream, so send whenever HID is ready.
+	const uint8_t* state = unified ? &report_[4] : &report_[2];
+	const bool changed = report_id != last_report_id_ ||
+	                     std::memcmp(state, last_sent_.data(), last_sent_.size()) != 0;
+	if (!has_motion && !changed && (now - last_sent_ms_) < KEEPALIVE_MS)
 		return;
 	if (!tud_hid_n_ready(0))
 		return;
+	// Only for a report that goes out: the sample delta must span the time since the last sent
+	// report, or the console reads the rotation as several times faster than it was.
+	if (!unified && has_motion)
+		imu_.write(report_.data(), time_us_32(), imu.accel, imu.gyro);
 
-	report_[0] = counter_;
-	if (!tud_hid_n_report(0, INPUT_REPORT_ID, report_.data(), report_.size()))
+	if (unified)
+	{
+		const uint32_t ms = now;
+		report_[0] = static_cast<uint8_t>(ms);
+		report_[1] = static_cast<uint8_t>(ms >> 8);
+		report_[2] = static_cast<uint8_t>(ms >> 16);
+		report_[3] = static_cast<uint8_t>(ms >> 24);
+	}
+	else
+	{
+		report_[0] = counter_;
+	}
+	if (!tud_hid_n_report(0, report_id, report_.data(), report_.size()))
 		return;
-	std::memcpy(last_sent_.data(), &report_[2], last_sent_.size());
+	std::memcpy(last_sent_.data(), state, last_sent_.size());
+	last_report_id_ = report_id;
 	last_sent_ms_ = now;
 	counter_++;
 }
@@ -583,9 +684,33 @@ uint16_t Switch2Device::get_report_cb(uint8_t, uint8_t, hid_report_type_t, uint8
 	return 0;
 }
 
-void Switch2Device::set_report_cb(uint8_t, uint8_t, hid_report_type_t, uint8_t const*, uint16_t)
+void Switch2Device::set_report_cb(uint8_t itf, uint8_t report_id, hid_report_type_t report_type, uint8_t const* buffer, uint16_t bufsize)
 {
-	// HID output 0x02 (rumble) is not handled yet.
+	(void)itf;
+	if (report_type != HID_REPORT_TYPE_OUTPUT && report_type != HID_REPORT_TYPE_INVALID)
+		return;
+	// Interrupt OUT: report_id is 0 and the ID is buffer[0]. Control SET_REPORT: ID passed separately.
+	if (report_id == 0)
+	{
+		if (bufsize < 1)
+			return;
+		report_id = buffer[0];
+		buffer++;
+		bufsize--;
+	}
+	if (report_id != RUMBLE_REPORT_ID)
+		return;
+
+	uint8_t l = 0, r = 0;
+	if (!switch2_rumble::decode(buffer, bufsize, l, r))
+		return;
+	last_rumble_ms_ = to_ms_since_boot(get_absolute_time());
+	if (l != rumble_l_ || r != rumble_r_)
+	{
+		rumble_l_ = l;
+		rumble_r_ = r;
+		rumble_dirty_ = true;
+	}
 }
 
 bool Switch2Device::vendor_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_request_t const* request)
