@@ -585,7 +585,7 @@ uint16_t Switch2Device::get_report_cb(uint8_t, uint8_t, hid_report_type_t, uint8
 
 void Switch2Device::set_report_cb(uint8_t, uint8_t, hid_report_type_t, uint8_t const*, uint16_t)
 {
-	// ponytail: HID output 0x02 (rumble) ignored for now.
+	// HID output 0x02 (rumble) is not handled yet.
 }
 
 bool Switch2Device::vendor_control_xfer_cb(uint8_t rhport, uint8_t stage, tusb_control_request_t const* request)

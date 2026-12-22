@@ -9,7 +9,7 @@
  * Ported from GP2040-CE (MIT) headers/drivers/switch2pro/Switch2ProDescriptors.h, which follows
  * mizuyoukanao/NX2-ProController-Emulation and ndeadly/switch2_controller_research.
  * Copyright (c) 2024 OpenStickCommunity (gp2040-ce.info). SPDX-License-Identifier: MIT
- * ponytail: Pro Controller identity only; GP2040-CE's GameCube / Joy-Con 2 identities and colour
+ * Pro Controller identity only; GP2040-CE's GameCube / Joy-Con 2 identities and colour
  * presets are left out, add them from the same file if wanted.
  *
  * Interface 0: HID (input report 0x09, 63 bytes; output report 0x02).

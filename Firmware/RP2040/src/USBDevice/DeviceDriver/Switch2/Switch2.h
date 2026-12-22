@@ -13,8 +13,7 @@
  * bulk channel (interface 1); input goes out as HID report 0x09 on interface 0.
  *
  * C button: Gamepad::BUTTON_C from any profile remap, or Back + R3 (both consumed).
- * ponytail: no rumble (HID out 0x02) or motion yet; add from HD rumble / IMU once the
- * input path is confirmed on a console.
+ * Not implemented yet: rumble (HID out 0x02) and motion (see Switch/HdRumble and SwitchImu).
  */
 class Switch2Device : public DeviceDriver
 {
