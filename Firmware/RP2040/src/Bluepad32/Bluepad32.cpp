@@ -1375,9 +1375,11 @@ static void controller_data_cb(uni_hid_device_t* device, uni_controller_t* contr
         if (uni_gp->misc_buttons & MISC_BUTTON_START)   gp_in.buttons |= gamepad->MAP_BUTTON_START;
         if (uni_gp->misc_buttons & MISC_BUTTON_SYSTEM)  gp_in.buttons |= gamepad->MAP_BUTTON_SYS;
         /* Capture (Switch pads) is the Misc button; the DS4 / DualSense touchpad press is added
-         * below. (On a DualSense, MISC_BUTTON_CAPTURE is the mute button: left out.) */
-        if ((uni_gp->misc_buttons & MISC_BUTTON_CAPTURE) && device->controller_type != CONTROLLER_TYPE_PS5Controller)
-            gp_in.buttons |= gamepad->MAP_BUTTON_MISC;
+         * below. On a DualSense, MISC_BUTTON_CAPTURE is the mic (mute) button: it becomes C
+         * (Switch 2 GameChat), which only the SWITCH2 output uses. */
+        if (uni_gp->misc_buttons & MISC_BUTTON_CAPTURE)
+            gp_in.buttons |= device->controller_type == CONTROLLER_TYPE_PS5Controller
+                ? Gamepad::BUTTON_C : gamepad->MAP_BUTTON_MISC;
     }
     else {
         if (uni_gp->buttons & BUTTON_A) gp_in.buttons |= gamepad->MAP_BUTTON_A;
@@ -1392,9 +1394,11 @@ static void controller_data_cb(uni_hid_device_t* device, uni_controller_t* contr
         if (uni_gp->misc_buttons & MISC_BUTTON_START)   gp_in.buttons |= gamepad->MAP_BUTTON_START;
         if (uni_gp->misc_buttons & MISC_BUTTON_SYSTEM)  gp_in.buttons |= gamepad->MAP_BUTTON_SYS; 
         /* Capture (Switch pads) is the Misc button; the DS4 / DualSense touchpad press is added
-         * below. (On a DualSense, MISC_BUTTON_CAPTURE is the mute button: left out.) */
-        if ((uni_gp->misc_buttons & MISC_BUTTON_CAPTURE) && device->controller_type != CONTROLLER_TYPE_PS5Controller)
-            gp_in.buttons |= gamepad->MAP_BUTTON_MISC;
+         * below. On a DualSense, MISC_BUTTON_CAPTURE is the mic (mute) button: it becomes C
+         * (Switch 2 GameChat), which only the SWITCH2 output uses. */
+        if (uni_gp->misc_buttons & MISC_BUTTON_CAPTURE)
+            gp_in.buttons |= device->controller_type == CONTROLLER_TYPE_PS5Controller
+                ? Gamepad::BUTTON_C : gamepad->MAP_BUTTON_MISC;
     }
 
     // Check for disconnect combo: Start+Select for most controllers, L3+R3 for OUYA (no Start/Select)
