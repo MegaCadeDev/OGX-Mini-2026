@@ -11,10 +11,11 @@
  * Format reference: Valve's hid-switch2 Linux driver and Bluepad32's Switch 2 BLE parser. */
 namespace switch2_rumble
 {
-	/* Linear: motor = MAX_MOTOR * amp / FULL_SCALE_AMP. On a DualSense, 255, 192, 128 and 96 felt too strong next to a real Pro 2 and a
-	 * squared curve left most console effects too weak to feel. */
+	/* Linear: motor = MAX_MOTOR * amp / FULL_SCALE_AMP. A squared curve left most console effects
+	 * too weak to feel. Per-pad strength (PlayStation pads are softened) is in Bluepad32 set_rumble,
+	 * since an Xbox pad barely spins at the level that suits a DualSense. */
 	static constexpr uint16_t FULL_SCALE_AMP = 1023;
-	static constexpr uint8_t MAX_MOTOR = 72;
+	static constexpr uint8_t MAX_MOTOR = 255;
 
 	/* Amplitude (0..1023, stronger band) of the last filled sample in one 16-byte block: the
 	 * state the motor is left in, as the Switch 1 HD rumble decoder does. Taking the peak of all

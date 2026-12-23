@@ -181,6 +181,7 @@ namespace
 	{
 		const uint8_t command = req[0];
 		const uint8_t sub = req[3];
+		OGXM_LOG("Switch2: cmd %02X/%02X\n", command, sub);
 
 		switch (command)
 		{
@@ -364,7 +365,9 @@ namespace
 		if (!cmd_reply_pending || usbd_edpt_busy(rhport, Switch2Pro::EP_BULK_IN))
 			return;
 		cmd_reply_pending = false;
-		usbd_edpt_xfer(rhport, Switch2Pro::EP_BULK_IN, cmd_reply, cmd_reply_len);
+		// Drop the reply rather than stop accepting commands if it can't be queued.
+		if (!usbd_edpt_xfer(rhport, Switch2Pro::EP_BULK_IN, cmd_reply, cmd_reply_len))
+			usbd_edpt_xfer(rhport, Switch2Pro::EP_BULK_OUT, cmd_request, sizeof(cmd_request));
 	}
 
 	void s2_init(void)
@@ -438,11 +441,17 @@ namespace
 					handle_command(cmd_request);
 					cmd_reply_pending = true;
 					send_reply(rhport);
+					// The next command is accepted once this reply is out (EP_BULK_IN below), so a
+					// new command can't overwrite cmd_reply while it is still being sent.
+					return true;
 				}
 				usbd_edpt_xfer(rhport, Switch2Pro::EP_BULK_OUT, cmd_request, sizeof(cmd_request));
 				return true;
 			case Switch2Pro::EP_BULK_IN:
-				send_reply(rhport);
+				if (cmd_reply_pending)
+					send_reply(rhport);
+				else
+					usbd_edpt_xfer(rhport, Switch2Pro::EP_BULK_OUT, cmd_request, sizeof(cmd_request));
 				return true;
 			default:
 				return hidd_xfer_cb(rhport, ep_addr, result, xferred_bytes);
@@ -488,10 +497,14 @@ namespace
 			factory_data[Switch2Pro::FACTORY_SERIAL_DIGITS + i] = static_cast<uint8_t>('0' + (*next++ % 10));
 	}
 
-	/* int16 stick (0 = centre, +Y = down) → packed 12-bit X/Y (Switch: +Y = up). */
+	/* int16 stick (0 = centre, +Y = down) → packed 12-bit X/Y (Switch: +Y = up). Same centre
+	 * deadzone as the Switch 1 output, so slight stick drift doesn't reach the console. */
 	void pack_stick(uint8_t* out, int16_t sx, int16_t sy)
 	{
+		static constexpr int16_t DEADZONE = 256;
 		auto to12 = [](int16_t v) -> uint16_t {
+			if (v > -DEADZONE && v < DEADZONE)
+				v = 0;
 			int32_t u = 2048 + static_cast<int32_t>(v) / 16;
 			if (u < 0) u = 0;
 			if (u > Switch2Pro::STICK_MAX) u = Switch2Pro::STICK_MAX;

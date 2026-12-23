@@ -10,6 +10,7 @@
 #endif
 
 #include "USBHost/HostDriver/PS4/PS4.h"
+#include "USBDevice/DeviceDriver/Switch2/Switch2Active.h"
 #include "Gamepad/MotionImu.h"
 
 void PS4Host::initialize(Gamepad& gamepad, uint8_t address, uint8_t instance, const uint8_t* report_desc, uint16_t desc_len) 
@@ -125,8 +126,8 @@ void PS4Host::process_report(Gamepad& gamepad, uint8_t address, uint8_t instance
 bool PS4Host::send_feedback(Gamepad& gamepad, uint8_t address, uint8_t instance)
 {
     Gamepad::PadOut gp_out = gamepad.get_pad_out();
-    out_report_.motor_left = gp_out.rumble_l;
-    out_report_.motor_right = gp_out.rumble_r;
+    out_report_.motor_left = Switch2Active::playstation_rumble(gp_out.rumble_l);
+    out_report_.motor_right = Switch2Active::playstation_rumble(gp_out.rumble_r);
     out_report_.set_rumble = (out_report_.motor_left != 0 || out_report_.motor_right != 0) ? 1 : 0;
 
     if (tuh_hid_send_report(address, instance, 0, reinterpret_cast<const uint8_t*>(&out_report_), sizeof(PS4::OutReport)))
