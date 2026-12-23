@@ -199,6 +199,11 @@ function(apply_lib_patches EXTERNAL_DIR)
     ogxm_apply_patch_series("Bluepad32 diagnostics hooks" "${BLUEPAD32_PATH}"
         "${EXTERNAL_DIR}/patches/bluepad32_diagnostics_hooks.diff")
 
+    # Xbox BLE: the seeded v4.8 Report Map labels a v5.x pad's Share bit as AC Back, so Share
+    # read as View (Back). On v5.x it is reported as Capture (Share) instead.
+    ogxm_apply_patch_series("Bluepad32 Xbox BLE Share" "${BLUEPAD32_PATH}"
+        "${EXTERNAL_DIR}/patches/bluepad32_xbox_ble_share.diff")
+
     # Pico SDK 2.1.x still lists BTstack's old hids_client.c; Bluepad32's BTstack
     # v1.8 renamed it to hids_host.c. Patch the SDK cmake when using that tree.
     set(PICO_SDK_HIDS_PATCH "${EXTERNAL_DIR}/patches/pico_sdk_hids_host.diff")

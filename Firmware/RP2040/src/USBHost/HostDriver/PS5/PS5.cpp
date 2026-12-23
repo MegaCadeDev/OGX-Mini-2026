@@ -7,6 +7,7 @@
 #include "USBDevice/DeviceDriver/Steam/SteamPassthrough.h"
 #include "USBDevice/DeviceManager.h"
 #include "USBHost/HostDriver/PS5/PS5.h"
+#include "USBDevice/DeviceDriver/Switch2/Switch2Active.h"
 #include "Gamepad/MotionImu.h"
 
 void PS5Host::initialize(Gamepad& gamepad, uint8_t address, uint8_t instance, const uint8_t* report_desc, uint16_t desc_len) 
@@ -115,8 +116,8 @@ void PS5Host::process_report(Gamepad& gamepad, uint8_t address, uint8_t instance
 bool PS5Host::send_feedback(Gamepad& gamepad, uint8_t address, uint8_t instance)
 {
     Gamepad::PadOut gp_out = gamepad.get_pad_out();
-    out_report_.motor_left = gp_out.rumble_l;
-    out_report_.motor_right = gp_out.rumble_r;
+    out_report_.motor_left = Switch2Active::playstation_rumble(gp_out.rumble_l);
+    out_report_.motor_right = Switch2Active::playstation_rumble(gp_out.rumble_r);
 
     if (tuh_hid_send_report(address, instance, 0, &out_report_, sizeof(PS5::OutReport)))
     {

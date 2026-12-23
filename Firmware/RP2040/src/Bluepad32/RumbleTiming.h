@@ -1,7 +1,6 @@
 #ifndef _RUMBLE_TIMING_H_
 #define _RUMBLE_TIMING_H_
 
-#include <atomic>
 #include <cstdint>
 
 /*  Rumble timing for Switch pads.
@@ -23,12 +22,11 @@ namespace switch_rumble {
     constexpr uint32_t kRumbleDurationMs = kFeedbackPeriodMs + 100;
     static_assert(kRumbleDurationMs > kFeedbackPeriodMs, "a long rumble must outlive one feedback period");
 
-    /* Switch 2 output: the console sends short HD rumble taps, and at 250 ms every tap played as
-     * a quarter-second buzz on a Bluetooth pad (and started up to 250 ms late). Set by
-     * DeviceManager for SWITCH2 only; each refresh then rumbles for period + kFastSlackMs. */
+    /* Switch 2 output (Switch2Active): the console sends short HD rumble taps, and at 250 ms every
+     * tap played as a quarter-second buzz on a Bluetooth pad (and started up to 250 ms late). Each
+     * refresh then rumbles for period + kFastSlackMs. */
     constexpr uint32_t kFastFeedbackPeriodMs = 50;
     constexpr uint32_t kFastSlackMs = 30;
-    inline std::atomic<bool> fast_feedback{false};
 
 } // namespace switch_rumble
 

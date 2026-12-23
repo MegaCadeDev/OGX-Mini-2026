@@ -1,0 +1,18 @@
+diff --git a/src/components/bluepad32/parser/uni_hid_parser_xboxone.c b/src/components/bluepad32/parser/uni_hid_parser_xboxone.c
+index aeffa33..b5768ae 100644
+--- a/src/components/bluepad32/parser/uni_hid_parser_xboxone.c
++++ b/src/components/bluepad32/parser/uni_hid_parser_xboxone.c
+@@ -520,8 +520,12 @@ static void parse_usage_firmware_v4_v5(uni_hid_device_t* d,
+                         ctl->gamepad.misc_buttons |= MISC_BUTTON_CAPTURE;
+                     break;
+                 case HID_USAGE_AC_BACK:  // Back in v4.8 (not v5.x)
++                    // Over BLE the v4.8 descriptor is seeded (uni_bt_le.c), but a v5.x pad sends its
++                    // Share button (Record) in this bit; View comes as button 11. So on v5.x this is
++                    // Share, as it would be with the pad's own Report Map.
+                     if (value)
+-                        ctl->gamepad.misc_buttons |= MISC_BUTTON_SELECT;
++                        ctl->gamepad.misc_buttons |=
++                            ins->version == XBOXONE_FIRMWARE_V5 ? MISC_BUTTON_CAPTURE : MISC_BUTTON_SELECT;
+                     break;
+ 				case HID_USAGE_AC_HOME:
+ 					if (value)

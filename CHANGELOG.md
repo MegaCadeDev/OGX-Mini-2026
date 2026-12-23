@@ -3,6 +3,19 @@
 Features and fixes added in this fork. For the latest firmware improvements (PS3, XInput, latency, **SteamOS / Bazzite (STEAM mode — DualSense emulation + touchpad mouse)**, **Pico W Bluetooth / DS4 Classic BT**, **Xbox Series BLE disconnect reboot**, **Switch 2 Pro + Joy-Con 2 BLE**, **Steam Controller 2026 (Triton) BLE**, **DualShock 3 USB→BT auto-pair (`0xF5`)**, **Waveshare RP2350-USB-A wired host fixes (Switch Pro, PS3, Xbox 360 receiver, Razer Atrox XBO)**, **PS3 / PS4 motion passthrough**, etc.), see [Firmware/RP2040/docs/IMPROVEMENTS.md](Firmware/RP2040/docs/IMPROVEMENTS.md).
 
 ---
+### Switch 2 output: Xbox Share → C, per-pad rumble, parity with Switch 1
+
+- **Xbox Series over Bluetooth:** in SWITCH2 mode the **Share** button is **C** (View stays Minus, Menu stays Plus).
+- **Xbox Series Share over Bluetooth read as View:** the v4.8 Report Map seeded for Xbox BLE labels a v5.x pad's Share bit as AC Back, so Share and View were both Back. On v5.x that bit is now Share (Misc in the other modes). **Patch:** `patches/bluepad32_xbox_ble_share.diff`, registered in `cmake/patch_libs.cmake`.
+- **Rumble strength per pad:** the 72/255 cap now applies only to **DualSense / DS4**, over Bluetooth and wired (`Switch2Active::playstation_rumble`). Xbox pads get full range, since they barely spin at 72. `Switch2Rumble.h` `MAX_MOTOR` is back to 255.
+- **Switch Pro / Joy-Con pads** in SWITCH2 mode use the short 50 ms-loop rumble length instead of 350 ms, so taps stay short.
+- **Wake the console:** the configuration descriptor now advertises remote wakeup (`0xE0`, as the Switch 1 output does), so pressing a button can wake a sleeping console.
+- **Stick deadzone:** same ±256 centre deadzone as the Switch 1 output.
+- **Command channel:** each console command is logged (`OGXM_LOG`), and the next command is accepted only after the previous reply is sent, so a reply can't be overwritten mid-send.
+- **SWITCH2** is offered on multi-controller builds, and listed in the `OGXM_FIXED_DRIVER` error message.
+- **Files:** `Switch2Active.h` (new), `Switch2.cpp`, `Switch2Rumble.h`, `Descriptors/Switch2Pro.h`, `Bluepad32.cpp`, `RumbleTiming.h`, `DeviceManager.cpp`, `PS4.cpp`, `PS5.cpp`, `UserSettings.cpp`, `CMakeLists.txt`.
+
+---
 ### Switch 2 Pro Controller output mode (SWITCH2)
 
 - New output mode **SWITCH2**: the adapter enumerates as a **Switch 2 Pro Controller** (`057E:2069`) and answers the console's vendor bulk command channel (init, flash reads, pairing, features). Ported from [GP2040-CE](https://github.com/OpenStickCommunity/GP2040-CE) `Switch2ProDriver` (MIT). Pairing identity (BT address, device key, serial) is derived from the Pico unique board ID, so it is stable across reboots.

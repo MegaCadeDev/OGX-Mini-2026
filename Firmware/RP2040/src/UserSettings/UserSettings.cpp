@@ -69,6 +69,7 @@ static constexpr DeviceDriverType VALID_DRIVER_TYPES[] = {
 #elif MAX_GAMEPADS > 1
     DeviceDriverType::DINPUT, 
     DeviceDriverType::SWITCH, 
+    DeviceDriverType::SWITCH2,
     DeviceDriverType::WIIU,
     DeviceDriverType::WII,
     DeviceDriverType::WEBAPP,

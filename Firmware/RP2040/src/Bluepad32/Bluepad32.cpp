@@ -42,6 +42,7 @@ static std::atomic<bool> s_bt_any_connected_cached{false};
 #include "Gamepad/MotionImu.h"
 #include "USBDevice/DeviceDriver/MotionOutputActive.h"
 #include "USBDevice/DeviceDriver/Steam/SteamActive.h"
+#include "USBDevice/DeviceDriver/Switch2/Switch2Active.h"
 #include "USBDevice/DeviceDriver/Steam/SteamBtReport.h"
 #include "USBDevice/DeviceDriver/Steam/SteamPassthrough.h"
 #include "USBDevice/DeviceDriver/Steam/SteamTouchpad.h"
@@ -186,12 +187,12 @@ static constexpr uint32_t FEEDBACK_TIME_MS = 250;
 static_assert(FEEDBACK_TIME_MS == switch_rumble::kFeedbackPeriodMs, "keep Bluepad32/RumbleTiming.h in sync");
 static uint32_t feedback_period_ms()
 {
-    return switch_rumble::fast_feedback.load(std::memory_order_relaxed)
+    return Switch2Active::is_enabled()
         ? switch_rumble::kFastFeedbackPeriodMs : FEEDBACK_TIME_MS;
 }
 static uint16_t feedback_rumble_ms()
 {
-    return static_cast<uint16_t>(switch_rumble::fast_feedback.load(std::memory_order_relaxed)
+    return static_cast<uint16_t>(Switch2Active::is_enabled()
         ? switch_rumble::kFastFeedbackPeriodMs + switch_rumble::kFastSlackMs : FEEDBACK_TIME_MS);
 }
 static constexpr uint32_t LED_CHECK_TIME_MS = 500;
@@ -357,6 +358,12 @@ static bool ogxm_is_handheld_wiimote(const uni_hid_device_t* device)
 //This solves a function pointer/crash issue with bluepad32
 void set_rumble(uni_hid_device_t* bp_device, uint16_t length, uint8_t rumble_l, uint8_t rumble_r)
 {
+    if (bp_device->controller_type == CONTROLLER_TYPE_PS4Controller ||
+        bp_device->controller_type == CONTROLLER_TYPE_PS5Controller)
+    {
+        rumble_l = Switch2Active::playstation_rumble(rumble_l);
+        rumble_r = Switch2Active::playstation_rumble(rumble_r);
+    }
     /* The host's left motor (rumble_l) is the strong / low-frequency one and the right motor
      * (rumble_r) the weak one, while Bluepad32's *_play_dual_rumble() take (weak, strong). */
     const uint8_t weak = rumble_r;
@@ -391,9 +398,10 @@ void set_rumble(uni_hid_device_t* bp_device, uint16_t length, uint8_t rumble_l, 
         case CONTROLLER_TYPE_SwitchJoyConRight:
         case CONTROLLER_TYPE_SwitchJoyConLeft:
             /* Outlive the feedback period so a long rumble isn't stopped and restarted on
-             * every cycle (see Bluepad32/RumbleTiming.h). */
-            (void)length;
-            uni_hid_parser_switch_play_dual_rumble(bp_device, 0, switch_rumble::kRumbleDurationMs, weak, strong);
+             * every cycle (see Bluepad32/RumbleTiming.h). Switch 2 output refreshes every 50 ms,
+             * so it passes its own short length and taps stay short. */
+            uni_hid_parser_switch_play_dual_rumble(
+                bp_device, 0, Switch2Active::is_enabled() ? length : switch_rumble::kRumbleDurationMs, weak, strong);
             break;
         case CONTROLLER_TYPE_Switch2ProController:
         case CONTROLLER_TYPE_Switch2JoyConRight:
@@ -1331,6 +1339,12 @@ static void controller_data_cb(uni_hid_device_t* device, uni_controller_t* contr
 
     Gamepad* gamepad = bt_devices_[idx].gamepad;
     Gamepad::PadIn gp_in;
+    /* C (Switch 2 GameChat): the DualSense mic (mute) button, and in SWITCH2 mode the Xbox Share
+     * button (Xbox's own layout: View = Minus, Share = C, Menu = Plus). Both arrive as
+     * MISC_BUTTON_CAPTURE. Other output modes ignore BUTTON_C. */
+    const bool capture_is_c =
+        device->controller_type == CONTROLLER_TYPE_PS5Controller ||
+        (device->controller_type == CONTROLLER_TYPE_XBoxOneController && Switch2Active::is_enabled());
 
     switch (uni_gp->dpad) 
     {
@@ -1375,11 +1389,9 @@ static void controller_data_cb(uni_hid_device_t* device, uni_controller_t* contr
         if (uni_gp->misc_buttons & MISC_BUTTON_START)   gp_in.buttons |= gamepad->MAP_BUTTON_START;
         if (uni_gp->misc_buttons & MISC_BUTTON_SYSTEM)  gp_in.buttons |= gamepad->MAP_BUTTON_SYS;
         /* Capture (Switch pads) is the Misc button; the DS4 / DualSense touchpad press is added
-         * below. On a DualSense, MISC_BUTTON_CAPTURE is the mic (mute) button: it becomes C
-         * (Switch 2 GameChat), which only the SWITCH2 output uses. */
+         * below. MISC_BUTTON_CAPTURE becomes C where capture_is_c says so. */
         if (uni_gp->misc_buttons & MISC_BUTTON_CAPTURE)
-            gp_in.buttons |= device->controller_type == CONTROLLER_TYPE_PS5Controller
-                ? Gamepad::BUTTON_C : gamepad->MAP_BUTTON_MISC;
+            gp_in.buttons |= capture_is_c ? Gamepad::BUTTON_C : gamepad->MAP_BUTTON_MISC;
     }
     else {
         if (uni_gp->buttons & BUTTON_A) gp_in.buttons |= gamepad->MAP_BUTTON_A;
@@ -1394,11 +1406,9 @@ static void controller_data_cb(uni_hid_device_t* device, uni_controller_t* contr
         if (uni_gp->misc_buttons & MISC_BUTTON_START)   gp_in.buttons |= gamepad->MAP_BUTTON_START;
         if (uni_gp->misc_buttons & MISC_BUTTON_SYSTEM)  gp_in.buttons |= gamepad->MAP_BUTTON_SYS; 
         /* Capture (Switch pads) is the Misc button; the DS4 / DualSense touchpad press is added
-         * below. On a DualSense, MISC_BUTTON_CAPTURE is the mic (mute) button: it becomes C
-         * (Switch 2 GameChat), which only the SWITCH2 output uses. */
+         * below. MISC_BUTTON_CAPTURE becomes C where capture_is_c says so. */
         if (uni_gp->misc_buttons & MISC_BUTTON_CAPTURE)
-            gp_in.buttons |= device->controller_type == CONTROLLER_TYPE_PS5Controller
-                ? Gamepad::BUTTON_C : gamepad->MAP_BUTTON_MISC;
+            gp_in.buttons |= capture_is_c ? Gamepad::BUTTON_C : gamepad->MAP_BUTTON_MISC;
     }
 
     // Check for disconnect combo: Start+Select for most controllers, L3+R3 for OUYA (no Start/Select)
