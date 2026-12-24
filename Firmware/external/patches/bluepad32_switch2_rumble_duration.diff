@@ -1,0 +1,54 @@
+--- a/src/components/bluepad32/parser/uni_hid_parser_switch2.c
++++ b/src/components/bluepad32/parser/uni_hid_parser_switch2.c
+@@ -102,6 +102,8 @@
+     bool cmd_response_pending;
+     uint8_t expected_cmd;
+     uint8_t vibration_packet_id;
++    uint16_t vibration_amp;
++    uint32_t vibration_until_ms;
+     uint8_t service_count;
+     uint8_t service_discover_idx;
+     uint16_t product_id;
+@@ -1611,25 +1613,37 @@
+     memcpy(&out16[11], motor, 5);
+ }
+ 
++static void sw2_send_vibration_frame(uni_hid_device_t* d, uint16_t amp);
++
+ void uni_hid_parser_switch2_send_keepalive(uni_hid_device_t* d) {
+     sw2_instance_t* ins = get_instance(d);
+     if (ins->state != SW2_STATE_READY || ins->vibration_handle == 0)
+         return;
+-    // Reference drivers send idle rumble ~every 5 ms; zero amp is fine.
+-    uni_hid_parser_switch2_play_dual_rumble(d, 0, 0, 0, 0);
++    // Keep streaming the current Pro effect until it expires. Joy-Cons retain idle frames.
++    if (ins->vibration_amp && (int32_t)(btstack_run_loop_get_time_ms() - ins->vibration_until_ms) >= 0)
++        ins->vibration_amp = 0;
++    sw2_send_vibration_frame(d, ins->vibration_amp);
+ }
+ 
+ void uni_hid_parser_switch2_play_dual_rumble(uni_hid_device_t* d, uint16_t start_delay_ms, uint16_t duration_ms,
+                                              uint8_t weak_magnitude, uint8_t strong_magnitude) {
+     ARG_UNUSED(start_delay_ms);
+-    ARG_UNUSED(duration_ms);
+     sw2_instance_t* ins = get_instance(d);
+     if (ins->state != SW2_STATE_READY || ins->vibration_handle == 0)
+         return;
+ 
++    uint16_t amp = (((uint16_t)weak_magnitude + strong_magnitude) / 2) * 4;
++    if (ins->product_id == UNI_SW2_PRO_PID) {
++        ins->vibration_amp = duration_ms ? amp : 0;
++        ins->vibration_until_ms = btstack_run_loop_get_time_ms() + duration_ms;
++        amp = ins->vibration_amp;
++    }
++    sw2_send_vibration_frame(d, amp);
++}
++
++static void sw2_send_vibration_frame(uni_hid_device_t* d, uint16_t amp) {
++    sw2_instance_t* ins = get_instance(d);
+     uint8_t motor[5];
+-    uint16_t amp = ((uint16_t)weak_magnitude + strong_magnitude) / 2;
+-    amp = (uint16_t)((amp * 4) & 0x3ff);
+     sw2_pack_vibration(motor, 0x0e1, amp);
+ 
+     uint8_t pid = ins->vibration_packet_id & 0x0f;
