@@ -186,6 +186,9 @@ function(apply_lib_patches EXTERNAL_DIR)
         "${EXTERNAL_DIR}/patches/bluepad32_switch_pair_imu.diff"
         "${EXTERNAL_DIR}/patches/bluepad32_switch_rumble_intensity.diff")
 
+    ogxm_apply_patch_series("bluepad32 switch2 rumble duration" "${BLUEPAD32_PATH}"
+        "${EXTERNAL_DIR}/patches/bluepad32_switch2_rumble_duration.diff")
+
     # DS4 parser: keep the latest touch points for touchpad passthrough.
     ogxm_apply_patch_series("Bluepad32 DS4 parser" "${BLUEPAD32_PATH}"
         "${EXTERNAL_DIR}/patches/bluepad32_ds4_touchpad.diff")
