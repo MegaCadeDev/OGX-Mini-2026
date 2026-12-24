@@ -1,0 +1,61 @@
+--- a/src/ble/gatt-service/hids_host.c
++++ b/src/ble/gatt-service/hids_host.c
+@@ -318,6 +318,7 @@
+         client->reports[report_index].report_id = report_id;
+         client->reports[report_index].report_type = report_type;
+         client->reports[report_index].boot_report = boot_report;
++        client->reports[report_index].notified = false;
+ 
+         log_info("add index %d, id %d, type %d, value handle 0x%02x, properties 0x%02x", report_index, report_id, report_type, characteristic->value_handle, characteristic->properties);
+         client->num_reports++;
+@@ -634,6 +635,7 @@
+         return;
+     }
+ 
++    client->reports[report_index].notified = true;
+     // GATT_EVENT_NOTIFICATION has HID report data at offset 12
+     // - see gatt_event_notification_get_value()
+     //
+@@ -1412,6 +1414,8 @@
+                     if (hids_host_report_query_next_report(client)){
+                         break;
+                     }
++                    // A missing final Report Reference must not skip earlier input subscriptions.
++                    if (hids_host_report_notifications_init(client)) break;
+                     client->state = HIDS_HOST_STATE_CONNECTED;
+                     hids_host_emit_connection_established(client, ERROR_CODE_SUCCESS);
+                     break;
+@@ -1584,6 +1588,13 @@
+     return ERROR_CODE_SUCCESS;
+ }
+ 
++bool hids_host_input_notified(uint16_t hids_cid, uint8_t report_id){
++    hids_host_t * client = hids_get_client_for_cid(hids_cid);
++    if (client == NULL) return false;
++    uint8_t index = find_report_index_for_report_id_and_report_type(client, report_id, HID_REPORT_TYPE_INPUT);
++    return index != HIDS_HOST_INVALID_REPORT_INDEX && client->reports[index].notified;
++}
++
+ uint8_t hids_host_send_get_report(uint16_t hids_cid, uint8_t report_id, hid_report_type_t report_type){
+     hids_host_t * client = hids_get_client_for_cid(hids_cid);
+     if (client == NULL){
+--- a/src/ble/gatt-service/hids_host.h
++++ b/src/ble/gatt-service/hids_host.h
+@@ -150,6 +150,7 @@
+     uint8_t report_id;
+     hid_report_type_t report_type;
+     uint8_t boot_report;
++    bool notified;
+     gatt_client_notification_t notification_listener;
+ } hids_host_report_t;
+ 
+@@ -273,6 +274,9 @@
+  */
+ uint8_t hids_host_send_get_report(uint16_t hids_cid, uint8_t report_id, hid_report_type_t report_type);
+ 
++/// True once a notification (not a GET response) arrived for this input report on this connection.
++bool hids_host_input_notified(uint16_t hids_cid, uint8_t report_id);
++
+ /**
+  * @brief Get HID Information. Event GATTSERVICE_SUBEVENT_HID_INFORMATION is emitted.
+  *

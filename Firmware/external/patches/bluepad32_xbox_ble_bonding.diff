@@ -1,0 +1,148 @@
+--- a/src/components/bluepad32/bt/uni_bt_le.c
++++ b/src/components/bluepad32/bt/uni_bt_le.c
+@@ -104,8 +104,6 @@
+ 
+ static btstack_context_callback_registration_t s_triton_start_cb;
+ static btstack_context_callback_registration_t s_hogp_start_cb;
+-/** Set when LE re-encryption succeeded for this connection (cleared on fresh pair). */
+-static bool s_le_reencryption_succeeded = false;
+ /** Avoid duplicate DIS queries (pairing-complete vs encryption-change race). */
+ static hci_con_handle_t s_dis_query_handle = UNI_BT_CONN_HANDLE_INVALID;
+ /** Xbox HOGP: wait for gatt_client_is_ready after DIS. */
+@@ -134,9 +132,7 @@
+     if (device->name[0] != '\0' && strncmp(device->name, "Xbox Wireless Controller", 24) == 0)
+         return true;
+     /*
+-     * SCUF Instinct (SG504) and some Xbox-compatible pads advertise empty name +
+-     * gamepad COD (0x0508). Without this they take SC+Bonding + re-encryption,
+-     * which this fork already marks as broken for Xbox HOGP.
++     * SCUF and first-party Xbox controllers can both advertise without a name.
+      * DualSense / Triton / Switch-family pads normally advertise a local name.
+      */
+     if (device->conn.protocol == UNI_BT_CONN_PROTOCOL_BLE && device->name[0] == '\0' &&
+@@ -170,17 +166,13 @@
+ }
+ 
+ /**
+- * Switch 2 and Xbox BLE: AuthReq=0 (no bonding). Switch 2 SYNC fails with
+- * CONFIRM_VALUE_FAILED if bonding/SC is requested; Xbox bonded re-encryption
+- * breaks reconnect. Clear any host bond and Just-Works pair.
+- * Other BLE pads (DualSense, Steam Controller 2026, …): Bonding + LE Secure
+- * Connections. Triton rejects legacy-only SMP with AUTH_REQUIREMENTS_MISMATCH.
++ * Only Switch 2 needs the no-bond path. Preserve Xbox bonds across reconnects.
+  */
+ static void ogxm_sm_request_pairing(uni_hid_device_t* device,
+                                     hci_con_handle_t con_handle,
+                                     bd_addr_type_t peer_type,
+                                     const bd_addr_t addr) {
+-    if (ogxm_device_is_switch2(device) || ogxm_device_is_xbox_ble(device)) {
++    if (ogxm_device_is_switch2(device)) {
+         bd_addr_t delete_addr;
+         memcpy(delete_addr, addr, sizeof(bd_addr_t));
+         gap_delete_bonding(peer_type, delete_addr);
+@@ -608,21 +600,6 @@
+                     /* Keep BR/LE quiet during GATT. */
+                     hog_stop_radio_contention();
+                     uni_hid_device_kick_connection_timeout(device);
+-
+-                    /*
+-                     * Xbox BLE that already re-encrypted with a host bond: tear down and
+-                     * force a Just Works reconnect (bonded path stalls HOGP / kills input).
+-                     */
+-                    if (device->vendor_id == 0x045e && s_le_reencryption_succeeded) {
+-                        bd_addr_t bond_addr;
+-                        memcpy(bond_addr, device->conn.btaddr, sizeof(bd_addr_t));
+-                        logi("Xbox BLE: bonded session after DIS — drop for Just Works reconnect\n");
+-                        gap_delete_bonding(BD_ADDR_TYPE_LE_PUBLIC, bond_addr);
+-                        gap_delete_bonding(BD_ADDR_TYPE_LE_RANDOM, bond_addr);
+-                        s_le_reencryption_succeeded = false;
+-                        hog_disconnect(con_handle);
+-                        break;
+-                    }
+ 
+                     /*
+                      * Steam Triton (28de:1303): SDL uses Valve's proprietary GATT
+@@ -866,37 +843,12 @@
+             sm_event_reencryption_started_get_address(packet, addr);
+             logi("Bonding information exists for addr type %u, identity addr %s -> start re-encryption\n",
+                  sm_event_reencryption_started_get_addr_type(packet), bd_addr_to_str(addr));
+-            /* Xbox: do not re-encrypt — that path is not first-connect. Force Just Works. */
+-            con_handle = sm_event_reencryption_started_get_handle(packet);
+-            device = uni_hid_device_get_instance_for_connection_handle(con_handle);
+-            if (device && ogxm_device_is_xbox_ble(device)) {
+-                bd_addr_type_t addr_type = (bd_addr_type_t)sm_event_reencryption_started_get_addr_type(packet);
+-                logi("Xbox BLE: abort re-encryption, Just Works pair\n");
+-                gap_delete_bonding(addr_type, addr);
+-                sm_set_authentication_requirements(0);
+-                sm_request_pairing(con_handle);
+-            }
+             break;
+         case SM_EVENT_REENCRYPTION_COMPLETE:
+             con_handle = sm_event_reencryption_complete_get_handle(packet);
+             switch (sm_event_reencryption_complete_get_status(packet)) {
+                 case ERROR_CODE_SUCCESS:
+                     logi("Re-encryption complete, success\n");
+-                    s_le_reencryption_succeeded = true;
+-                    /* If Xbox-compatible (incl. empty-name SCUF), drop bonded path now. */
+-                    device = uni_hid_device_get_instance_for_connection_handle(con_handle);
+-                    if (device && ogxm_device_is_xbox_ble(device)) {
+-                        bd_addr_t bond_addr;
+-                        bd_addr_type_t addr_type =
+-                            (bd_addr_type_t)sm_event_reencryption_complete_get_addr_type(packet);
+-                        sm_event_reencryption_complete_get_address(packet, bond_addr);
+-                        logi("Xbox BLE: re-encryption succeeded — drop bond, Just Works pair\n");
+-                        gap_delete_bonding(addr_type, bond_addr);
+-                        s_le_reencryption_succeeded = false;
+-                        sm_set_authentication_requirements(0);
+-                        sm_request_pairing(con_handle);
+-                        break;
+-                    }
+                     request_device_information_query = true;
+                     break;
+                 case ERROR_CODE_CONNECTION_TIMEOUT:
+@@ -919,10 +871,6 @@
+                         logi("Switch2: retry SMP after bond clear\n");
+                         sm_set_authentication_requirements(0);
+                         sm_request_pairing(con_handle);
+-                    } else if (device && ogxm_device_is_xbox_ble(device)) {
+-                        logi("Xbox BLE: Just Works pair after bond mismatch\n");
+-                        sm_set_authentication_requirements(0);
+-                        sm_request_pairing(con_handle);
+                     } else if (device) {
+                         logi("Bond mismatch — retry SMP after bond clear\n");
+                         sm_set_authentication_requirements(SM_AUTHREQ_SECURE_CONNECTION | SM_AUTHREQ_BONDING);
+@@ -939,8 +887,11 @@
+             break;
+         case SM_EVENT_PAIRING_COMPLETE:
+             sm_event_pairing_complete_get_address(packet, addr);
+-            device = uni_hid_device_get_instance_for_address(addr);
+             con_handle = sm_event_pairing_complete_get_handle(packet);
++            // Pairing can resolve a private address. Match the live link first.
++            device = uni_hid_device_get_instance_for_connection_handle(con_handle);
++            if (!device)
++                device = uni_hid_device_get_instance_for_address(addr);
+             if (!device) {
+                 loge("SM_EVENT_PAIRING_COMPLETE: no device for addr %s (already deleted)\n", bd_addr_to_str(addr));
+                 break;
+@@ -951,7 +902,6 @@
+                 case ERROR_CODE_SUCCESS:
+                     logi("Pairing complete, success\n");
+                     s_ble_auth_mismatch_retry = 0;
+-                    s_le_reencryption_succeeded = false;
+                     /* First-time pair (not re-encryption): continue to DIS → HIDS.
+                      * Without this, Steam Triton / DualSense / etc. sit encrypted
+                      * until HID_DEVICE_CONNECTION_TIMEOUT and get deleted. */
+@@ -1139,8 +1089,12 @@
+         return;
+     }
+ 
++    // Wait for pairing or bond re-encryption before HID discovery.
++    if (ogxm_device_is_xbox_ble(device))
++        return;
++
+     /*
+-     * Some Xbox-compatible BLE pads (SCUF Instinct empty-name) encrypt after Just
++     * Some non-Xbox BLE devices encrypt after Just
+      * Works without ever emitting SM_EVENT_PAIRING_COMPLETE. Without that event
+      * DIS/HOGP never start and the pad sits encrypted with no input.
+      * Start DIS here when pairing-complete did not already kick it.
