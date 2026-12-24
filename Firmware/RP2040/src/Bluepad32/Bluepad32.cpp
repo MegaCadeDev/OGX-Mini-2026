@@ -8,6 +8,7 @@
 #include <hardware/watchdog.h>
 
 #include <btstack.h>
+#include "ble/gatt-service/hids_host.h"
 #include "btstack_run_loop.h"
 #include "gap.h"
 #include "uni.h"
@@ -211,6 +212,13 @@ static constexpr uint16_t CONNECT_RUMBLE_DELAY_DEFAULT_MS = 300;
 
 static uint32_t s_last_bt_input_ms[CONFIG_BLUEPAD32_MAX_DEVICES]{};
 static uint32_t s_xbox_ble_ka_last_ms[CONFIG_BLUEPAD32_MAX_DEVICES]{};
+struct XboxInputRecovery {
+    uint32_t ready_ms;
+    unsigned attempts;
+    bool saw_report;
+    bool done;
+};
+static XboxInputRecovery xbox_input[CONFIG_BLUEPAD32_MAX_DEVICES]{};
 static uint32_t s_sw2_ble_ka_last_ms[CONFIG_BLUEPAD32_MAX_DEVICES]{};
 /** Ignore Start+Select disconnect combo for this long after connect (DS4 can glitch both on first reports). */
 /* The per-pad state arrays below are indexed both by OGX pad and by Bluetooth slot
@@ -434,6 +442,19 @@ static void send_feedback_cb(btstack_timer_source *ts)
             !(bp_device = uni_hid_device_get_instance_for_idx(i)))
         {
             continue;
+        }
+        // The parser stops polling on the first report, even a single GET response.
+        // Only retry startup if that snapshot never transitioned to live notifications.
+        if (bp_device->controller_type == CONTROLLER_TYPE_XBoxOneController && bp_device->hids_cid) {
+            auto& recovery = xbox_input[i];
+            if (!recovery.done && recovery.saw_report && now_ms - recovery.ready_ms >= 10000) {
+                if (hids_host_input_notified(bp_device->hids_cid, 1)) {
+                    recovery.done = true;
+                } else {
+                    hids_host_send_get_report(bp_device->hids_cid, 1, HID_REPORT_TYPE_INPUT);
+                    recovery.done = ++recovery.attempts >= 120;
+                }
+            }
         }
         /* BLE Xbox (Series) and Switch 2 BLE may not send reports every poll interval. */
         const bool skip_stall_disconnect =
@@ -1178,8 +1199,10 @@ static uni_error_t device_ready_cb(uni_hid_device_t* device) {
     if (device->controller_type == CONTROLLER_TYPE_PS4Controller)
         s_ps4_rumble_ok_ms[pad_idx] = tnow + 6000u;
     /* Xbox BLE: 0 = send keepalive on next feedback tick (wakes Series/SW2 pad link immediately). */
-    if (device->controller_type == CONTROLLER_TYPE_XBoxOneController && device->hids_cid != 0)
+    if (device->controller_type == CONTROLLER_TYPE_XBoxOneController && device->hids_cid != 0) {
         s_xbox_ble_ka_last_ms[idx] = 0;
+        xbox_input[idx] = {tnow, 0, false, false};
+    }
     if (uni_hid_parser_switch2_is_ble_device(device))
         s_sw2_ble_ka_last_ms[idx] = 0;
 
@@ -1767,6 +1790,9 @@ extern "C" void uni_diag_on_input_report(struct uni_hid_device_s* d, const uint8
     const int slot = uni_hid_device_get_idx_for_instance(d);
     if (slot < 0 || !report || len == 0)
         return;
+    if (slot < CONFIG_BLUEPAD32_MAX_DEVICES && d->controller_type == CONTROLLER_TYPE_XBoxOneController &&
+        d->hids_cid && report[0] == 1)
+        bluepad32::xbox_input[slot].saw_report = true;
     /* Input timing per physical device (each half of a merged Joy-Con pair on its own); Switch
      * subcommand replies (0x21) are not input. */
     if (!(d->controller_type == CONTROLLER_TYPE_SwitchJoyConLeft || d->controller_type == CONTROLLER_TYPE_SwitchJoyConRight ||
