@@ -1,0 +1,44 @@
+--- a/src/components/bluepad32/parser/uni_hid_parser_switch2.c
++++ b/src/components/bluepad32/parser/uni_hid_parser_switch2.c
+@@ -785,8 +785,16 @@
+     uint8_t buf[14];
+     buf[0] = 0x00;
+     buf[1] = 0x02;
+-    memcpy(&buf[2], local, 6);
+-    memcpy(&buf[8], local, 6);
++    if (ins->product_id == UNI_SW2_PRO_PID) {
++        // Pair subcommand 0x01 expects both host addresses least significant byte first.
++        uint8_t addr_type;
++        gap_le_get_own_address(&addr_type, local);
++        reverse_bd_addr(local, &buf[2]);
++        reverse_bd_addr(local, &buf[8]);
++    } else {
++        memcpy(&buf[2], local, 6);
++        memcpy(&buf[8], local, 6);
++    }
+     sw2_send_command(d, SW2_CMD_PAIR, SW2_SUBCMD_PAIR_SET_MAC, buf, sizeof(buf));
+ }
+ 
+@@ -1186,9 +1194,19 @@
+ 
+     if (!needs_pair) {
+         bd_addr_t local;
+-        gap_local_bd_addr(local);
+-        if (memcmp(reconnect_mac, local, 6) != 0)
+-            return false;
++        if (pid == UNI_SW2_PRO_PID) {
++            uint8_t addr_type;
++            bd_addr_t wire;
++            gap_le_get_own_address(&addr_type, local);
++            reverse_bd_addr(local, wire);
++            // Accept the previous firmware's byte order too, but never a different host.
++            if (memcmp(reconnect_mac, wire, 6) != 0 && memcmp(reconnect_mac, local, 6) != 0)
++                return false;
++        } else {
++            gap_local_bd_addr(local);
++            if (memcmp(reconnect_mac, local, 6) != 0)
++                return false;
++        }
+     }
+ 
+     gap_event_advertising_report_get_address(packet, addr);

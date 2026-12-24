@@ -170,6 +170,9 @@ function(apply_lib_patches EXTERNAL_DIR)
         message(FATAL_ERROR "Failed to apply Bluepad32 8BitDo PID patch: ${BLUEPAD32_8BITDO_ERROR}")
     endif ()
 
+    ogxm_apply_patch_series("bluepad32 switch2 reconnect" "${BLUEPAD32_PATH}"
+        "${EXTERNAL_DIR}/patches/bluepad32_switch2_reconnect.diff")
+
     # Switch parser fixes, applied in order on top of each other:
     # - enable vibration (subcommand 0x48) during setup: Joy-Cons ignore rumble until then;
     # - setup robustness: per-step timeout + retries, stale-reply filtering, one pad in
